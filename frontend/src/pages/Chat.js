@@ -5,8 +5,6 @@ import io from "socket.io-client";
 const SOCKET_SERVER_URL = "http://localhost:5000"; // Adjust based on backend URL
 
 const Chat = () => {
-    console.log("Chat component loaded!"); // Debugging
-
     const navigate = useNavigate();
     const [message, setMessage] = useState("");
     const [messages, setMessages] = useState([]);
@@ -14,38 +12,33 @@ const Chat = () => {
     const [socket, setSocket] = useState(null);
 
     useEffect(() => {
-        console.log("Checking authentication...");
-        const token = localStorage.getItem("token");
-        if (!token) {
-            console.error("No token found! Redirecting...");
-            alert("Access denied! Redirecting to login.");
-            navigate("/login");
-            return;
-        }
+        console.log("Authentication check is temporarily disabled!");
 
-        console.log("Connecting to Socket.io...");
-        const newSocket = io(SOCKET_SERVER_URL, {
-            query: { token },
-        });
+        // 🚀 Temporarily disabled token check to allow direct access
+        // const token = localStorage.getItem("token");
+        // if (!token) {
+        //     alert("Access denied! Redirecting to login.");
+        //     navigate("/login");
+        //     return;
+        // }
 
+        // Connect to socket.io
+        const newSocket = io(SOCKET_SERVER_URL);
         setSocket(newSocket);
 
         newSocket.on("receive_message", (msg) => {
-            console.log("Message received:", msg);
             setMessages((prevMessages) => [...prevMessages, msg]);
         });
 
         newSocket.on("update_online_users", (users) => {
-            console.log("Online users updated:", users);
             setOnlineUsers(users);
         });
 
         return () => newSocket.disconnect();
-    }, [navigate]);
+    }, []);
 
     const sendMessage = () => {
         if (message.trim() && socket) {
-            console.log("Sending message:", message);
             socket.emit("send_message", { text: message });
             setMessage("");
         }
@@ -53,6 +46,7 @@ const Chat = () => {
 
     return (
         <div style={{ display: "flex", height: "100vh" }}>
+            {/* Online Users Panel */}
             <div style={{ width: "20%", background: "#222", color: "#fff", padding: "10px" }}>
                 <h3>Online Users</h3>
                 <ul>
@@ -62,6 +56,7 @@ const Chat = () => {
                 </ul>
             </div>
 
+            {/* Chat Box */}
             <div style={{ flex: 1, display: "flex", flexDirection: "column", padding: "20px" }}>
                 <h2>Chat Room</h2>
                 <div style={{ flex: 1, border: "1px solid #ccc", padding: "10px", overflowY: "auto", background: "#f9f9f9" }}>
@@ -72,6 +67,7 @@ const Chat = () => {
                     ))}
                 </div>
 
+                {/* Input Area */}
                 <div style={{ display: "flex", marginTop: "10px" }}>
                     <input
                         type="text"
