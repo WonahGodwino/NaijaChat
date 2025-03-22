@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat App</title>
+    <link rel="stylesheet" href="%PUBLIC_URL%/index.css">
+</head>
+<body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+
+    <!-- ✅ This is required for React to render correctly -->
+    <div id="root"></div>
+
+    <!-- Optional: Loading message while React loads -->
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const rootDiv = document.getElementById("root");
+            if (!rootDiv) {
+                console.error("Root element not found! Ensure <div id='root'></div> exists in public/index.html");
+            }
+        });
+    </script>
+</body>
+</html>

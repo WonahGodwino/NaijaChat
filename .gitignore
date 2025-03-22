@@ -5,6 +5,10 @@ __pycache__/
 
 # C extensions
 *.so
+#Targeting backend and frontend
+.env
+backend/.env
+frontend/.env
 
 # Distribution / packaging
 .Python
@@ -135,6 +139,7 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+myenv
 
 # Spyder project settings
 .spyderproject
