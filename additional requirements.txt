@@ -1,0 +1,5 @@
+Addtional functions
+User able to modify own post, delete own post, other user should be able to comment on Post made by others and on it's own post.
+User should be able to edit comment, and delete its own comment on any post.
+In MongoDB comments should be stored with the following features:name: comments,
+Data field: comment_id (auto generated) user_post_id(foreign key, gotten from the primary key of user_posts, commented_by (contains user_id of user who comments on post, and a foreign key from user(not define yet), date_commented (auto date at when it was made).

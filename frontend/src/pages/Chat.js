@@ -2,84 +2,71 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import io from "socket.io-client";
 
-const SOCKET_SERVER_URL = "http://localhost:5000"; // Adjust based on backend URL
+const SOCKET_SERVER_URL = "http://localhost:5000";
 
 const Chat = () => {
     const navigate = useNavigate();
-    const [message, setMessage] = useState("");
-    const [messages, setMessages] = useState([]);
-    const [onlineUsers, setOnlineUsers] = useState([]);
-    const [socket, setSocket] = useState(null);
+    const [post, setPost] = useState("");
+    const [posts, setPosts] = useState([]);
+    const socket = io(SOCKET_SERVER_URL, {
+        transports: ["websocket"],
+        withCredentials: true
+    });
 
+    // ✅ Establish WebSocket connection
     useEffect(() => {
-        console.log("Authentication check is temporarily disabled!");
-
-        // 🚀 Temporarily disabled token check to allow direct access
-        // const token = localStorage.getItem("token");
-        // if (!token) {
-        //     alert("Access denied! Redirecting to login.");
-        //     navigate("/login");
-        //     return;
-        // }
-
-        // Connect to socket.io
-        const newSocket = io(SOCKET_SERVER_URL);
-        setSocket(newSocket);
-
-        newSocket.on("receive_message", (msg) => {
-            setMessages((prevMessages) => [...prevMessages, msg]);
+        socket.on("connect", () => {
+            console.log("✅ Connected to WebSocket server");
         });
 
-        newSocket.on("update_online_users", (users) => {
-            setOnlineUsers(users);
+        socket.on("disconnect", (reason) => {
+            console.error("❌ Disconnected from WebSocket:", reason);
         });
 
-        return () => newSocket.disconnect();
+        socket.on("new_post", (newPost) => {
+            console.log("📩 Received new post:", newPost);
+            setPosts((prevPosts) => [...prevPosts, newPost]);
+        });
+
+        return () => {
+            console.log("🔻 Closing WebSocket connection");
+            socket.off("new_post");
+            socket.disconnect();
+        };
     }, []);
 
-    const sendMessage = () => {
-        if (message.trim() && socket) {
-            socket.emit("send_message", { text: message });
-            setMessage("");
-        }
+    // ✅ Fetch posts from backend
+    useEffect(() => {
+        const fetchPosts = async () => {
+            try {
+                const response = await fetch("http://localhost:5000/api/posts", { credentials: "include" });
+                if (!response.ok) throw new Error("Failed to fetch posts");
+                const data = await response.json();
+                if (data.posts) setPosts(data.posts);
+            } catch (error) {
+                console.error("❌ Error fetching posts:", error);
+            }
+        };
+        fetchPosts();
+    }, []);
+
+    // ✅ Send a new post via WebSocket
+    const handlePost = () => {
+        if (post.trim() === "" || !socket) return;
+        
+        socket.emit("create_post", { post });
+        setPost("");  // Clear input field
     };
 
     return (
-        <div style={{ display: "flex", height: "100vh" }}>
-            {/* Online Users Panel */}
-            <div style={{ width: "20%", background: "#222", color: "#fff", padding: "10px" }}>
-                <h3>Online Users</h3>
-                <ul>
-                    {onlineUsers.map((user, index) => (
-                        <li key={index}>{user}</li>
-                    ))}
-                </ul>
-            </div>
-
-            {/* Chat Box */}
-            <div style={{ flex: 1, display: "flex", flexDirection: "column", padding: "20px" }}>
-                <h2>Chat Room</h2>
-                <div style={{ flex: 1, border: "1px solid #ccc", padding: "10px", overflowY: "auto", background: "#f9f9f9" }}>
-                    {messages.map((msg, index) => (
-                        <div key={index} style={{ margin: "5px 0", padding: "10px", background: "#ddd" }}>
-                            {msg.text}
-                        </div>
-                    ))}
-                </div>
-
-                {/* Input Area */}
-                <div style={{ display: "flex", marginTop: "10px" }}>
-                    <input
-                        type="text"
-                        value={message}
-                        onChange={(e) => setMessage(e.target.value)}
-                        placeholder="Type a message..."
-                        style={{ flex: 1, padding: "10px", fontSize: "16px" }}
-                    />
-                    <button onClick={sendMessage} style={{ padding: "10px", background: "blue", color: "white" }}>
-                        Send
-                    </button>
-                </div>
+        <div>
+            <h2>What is on your mind?</h2>
+            <input type="text" value={post} onChange={(e) => setPost(e.target.value)} />
+            <button onClick={handlePost}>Post</button>
+            <div>
+                {posts.length ? posts.map((post, index) => (
+                    <div key={index}>{post.post}</div>
+                )) : <p>No posts yet.</p>}
             </div>
         </div>
     );

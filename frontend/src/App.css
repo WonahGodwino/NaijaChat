@@ -12,7 +12,6 @@
     animation: App-logo-spin infinite 20s linear;
   }
 }
-
 .App-header {
   background-color: #282c34;
   min-height: 100vh;
@@ -35,4 +34,59 @@
   to {
     transform: rotate(360deg);
   }
+}
+
+/* Styling for Community Section */
+.create-community {
+  margin-bottom: 15px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Select Dropdown */
+.create-community select {
+  padding: 10px;
+  width: 250px;
+  border: 1px solid #ccc;
+  border-radius: 5px;
+}
+
+/* Create Community Button */
+.create-community-btn {
+  padding: 10px 15px;
+  background-color: #007bff;
+  color: white;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 16px;
+  width: 200px;
+}
+
+.create-community-btn:hover {
+  background-color: #0056b3;
+}
+
+/* Join Button */
+.join-btn {
+  padding: 8px 12px;
+  background-color: #28a745;
+  color: white;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.join-btn:hover {
+  background-color: #218838;
+}
+
+/* Error Messages */
+.error {
+  color: red;
+  font-weight: bold;
+  margin-top: 10px;
 }

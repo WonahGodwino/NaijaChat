@@ -1,21 +1,18 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { BrowserRouter } from "react-router-dom"; // ✅ Keep BrowserRouter only here
-import "./index.css";
+import { BrowserRouter } from "react-router-dom";
 import App from "./App";
+import { AuthProvider } from "./context/AuthContext"; // ✅ Ensure correct import
+import "./index.css";
 import reportWebVitals from "./reportWebVitals";
 
-const rootElement = document.getElementById("root");
-
-if (!rootElement) {
-    throw new Error("❌ Root element not found! Check public/index.html to ensure <div id='root'></div> exists.");
-}
-
-const root = ReactDOM.createRoot(rootElement);
+const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(
   <React.StrictMode>
-    <BrowserRouter>  {/* ✅ Correct placement */}
-      <App />
+    <BrowserRouter> {/* ✅ Wrap BrowserRouter outside AuthProvider */}
+      <AuthProvider>  
+        <App />
+      </AuthProvider>
     </BrowserRouter>
   </React.StrictMode>
 );

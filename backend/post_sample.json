@@ -1,0 +1,10 @@
+{
+    "user_id": "123456",
+    "post_id": "605c72ef1532077ff5cf8c6f", 
+    "date_post_created": "2025-03-22T12:00:00Z",  
+    "date_post_modified": "2025-03-22T12:00:00Z",  
+    "posted_message": "This is a sample post."  
+  }
+  eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJmcmVzaCI6ZmFsc2UsImlhdCI6MTc0Mjc2OTE1NiwianRpIjoiNTk4ZTRkOGMtZGU4OS00NzNmLTljMGEtNDg4MjZjMTYzODY0IiwidHlwZSI6ImFjY2VzcyIsInN1YiI6ImpvaG5fZG9lIiwibmJmIjoxNzQyNzY5MTU2LCJjc3JmIjoiNTg5Y2Q2ZDQtYjljOC00OGVhLTljMGEtMWZjY2ZhNjA1ZGQxIiwiZXhwIjoxNzQyNzcwMDU2fQ._d07SwNEQwNif1qqBtaSDn_RhQsE02weABOQkngt0ek
+
+  curl -X POST http://localhost:5000/api/posts/create -H "Content-Type: application/json" -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJmcmVzaCI6ZmFsc2UsImlhdCI6MTc0Mjc2OTE1NiwianRpIjoiNTk4ZTRkOGMtZGU4OS00NzNmLTljMGEtNDg4MjZjMTYzODY0IiwidHlwZSI6ImFjY2VzcyIsInN1YiI6ImpvaG5fZG9lIiwibmJmIjoxNzQyNzY5MTU2LCJjc3JmIjoiNTg5Y2Q2ZDQtYjljOC00OGVhLTljMGEtMWZjY2ZhNjA1ZGQxIiwiZXhwIjoxNzQyNzcwMDU2fQ._d07SwNEQwNif1qqBtaSDn_RhQsE02weABOQkngt0ek" -d "{ \"post\": \"Hello, this is my first post!\" }"

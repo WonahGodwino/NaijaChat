@@ -2,15 +2,14 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import io from "socket.io-client";
 
-const SOCKET_SERVER_URL = "http://localhost:5000"; // Adjust based on backend URL
+const SOCKET_SERVER_URL = "http://localhost:5000";
 
 const Chat = () => {
-    console.log("Chat component loaded!"); // Debugging
+    console.log("Chat component loaded!");
 
     const navigate = useNavigate();
-    const [message, setMessage] = useState("");
-    const [messages, setMessages] = useState([]);
-    const [onlineUsers, setOnlineUsers] = useState([]);
+    const [post, setPost] = useState("");
+    const [posts, setPosts] = useState([]);
     const [socket, setSocket] = useState(null);
 
     useEffect(() => {
@@ -30,59 +29,86 @@ const Chat = () => {
 
         setSocket(newSocket);
 
-        newSocket.on("receive_message", (msg) => {
-            console.log("Message received:", msg);
-            setMessages((prevMessages) => [...prevMessages, msg]);
-        });
-
-        newSocket.on("update_online_users", (users) => {
-            console.log("Online users updated:", users);
-            setOnlineUsers(users);
+        newSocket.on("new_post", (newPost) => {
+            console.log("New post received:", newPost);
+            setPosts((prevPosts) => [newPost, ...prevPosts]); // Add new post at the top
         });
 
         return () => newSocket.disconnect();
     }, [navigate]);
 
-    const sendMessage = () => {
-        if (message.trim() && socket) {
-            console.log("Sending message:", message);
-            socket.emit("send_message", { text: message });
-            setMessage("");
+    useEffect(() => {
+        const fetchPosts = async () => {
+            try {
+                const response = await fetch("http://localhost:5000/api/posts");
+                const data = await response.json();
+                setPosts(data.posts);  // ✅ FIXED: Set `posts` properly
+            } catch (error) {
+                console.error("Error fetching posts:", error);
+            }
+        };
+
+        fetchPosts();
+    }, []);
+
+    const createPost = async () => {
+        if (post.trim() && socket) {
+            console.log("Creating post:", post);
+            try {
+                const token = localStorage.getItem("token");
+                const response = await fetch("http://localhost:5000/api/posts/create", {  // ✅ FIXED: Correct API path
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Authorization: `Bearer ${token}`,
+                    },
+                    body: JSON.stringify({ post }),
+                });
+
+                if (!response.ok) {
+                    throw new Error("Failed to create post");
+                }
+
+                const result = await response.json();
+                console.log("Post created successfully:", result);
+
+                // ✅ FIXED: Show post immediately
+                setPosts((prevPosts) => [result.post, ...prevPosts]);
+
+                setPost(""); // Clear input
+            } catch (error) {
+                console.error("Error posting:", error);
+            }
         }
     };
 
     return (
         <div style={{ display: "flex", height: "100vh" }}>
-            <div style={{ width: "20%", background: "#222", color: "#fff", padding: "10px" }}>
-                <h3>Online Users</h3>
-                <ul>
-                    {onlineUsers.map((user, index) => (
-                        <li key={index}>{user}</li>
-                    ))}
-                </ul>
-            </div>
-
             <div style={{ flex: 1, display: "flex", flexDirection: "column", padding: "20px" }}>
-                <h2>Chat Room</h2>
-                <div style={{ flex: 1, border: "1px solid #ccc", padding: "10px", overflowY: "auto", background: "#f9f9f9" }}>
-                    {messages.map((msg, index) => (
-                        <div key={index} style={{ margin: "5px 0", padding: "10px", background: "#ddd" }}>
-                            {msg.text}
-                        </div>
-                    ))}
-                </div>
+                <h2>Community Posts</h2>
 
-                <div style={{ display: "flex", marginTop: "10px" }}>
+                {/* Post Creation Box */}
+                <div style={{ display: "flex", marginBottom: "20px" }}>
                     <input
                         type="text"
-                        value={message}
-                        onChange={(e) => setMessage(e.target.value)}
-                        placeholder="Type a message..."
+                        value={post}
+                        onChange={(e) => setPost(e.target.value)}
+                        placeholder="Write a post..."
                         style={{ flex: 1, padding: "10px", fontSize: "16px" }}
                     />
-                    <button onClick={sendMessage} style={{ padding: "10px", background: "blue", color: "white" }}>
-                        Send
+                    <button onClick={createPost} style={{ padding: "10px", background: "blue", color: "white" }}>
+                        Post
                     </button>
+                </div>
+
+                {/* Posts List */}
+                <div style={{ flex: 1, border: "1px solid #ccc", padding: "10px", overflowY: "auto", background: "#f9f9f9" }}>
+                    {posts.map((postItem) => (
+                        <div key={postItem.post_id} style={{ margin: "10px 0", padding: "10px", background: "#ddd" }}>
+                            <p>{postItem.post}</p>
+                            <small style={{ color: "gray" }}>Posted on: {postItem.date_post_created}</small>
+                        </div>
+                    ))}
                 </div>
             </div>
         </div>

@@ -1,13 +1,16 @@
 import React from "react";
-import { Routes, Route } from "react-router-dom"; // ✅ No BrowserRouter here
-import Chat from "./pages/Chat_redirect";
-import { AuthProvider } from "./context/AuthContext";
+import { Routes, Route } from "react-router-dom";
+import Chat from "./pages/Chat";
+import Communities from "./pages/Communities";
+import { AuthProvider } from "./context/AuthContext"; // ✅ Ensure AuthProvider is used correctly
 
 function App() {
     return (
         <AuthProvider>
             <Routes>
-                <Route path="/" element={<Chat />} /> {/* ✅ Loads Chat directly */}
+                {/* ✅ Default page is Chat.js */}
+                <Route path="/" element={<Chat />} />
+                <Route path="/communities" element={<Communities />} />
             </Routes>
         </AuthProvider>
     );
