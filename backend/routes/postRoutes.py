@@ -2,17 +2,17 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from flask_cors import cross_origin
 from instance.database import mongo
-from instance.socketio import socketio  # ✅ Import from new socketio file
+#from instance.socketio import socketio
 from datetime import datetime
 from bson import ObjectId
 
 post_bp = Blueprint("posts", __name__)
 
 @post_bp.route("/create", methods=["POST"])
-@cross_origin(supports_credentials=True)  # ✅ Fix CORS
+@cross_origin(supports_credentials=True)
 @jwt_required()
 def create_post():
-    """ API to create a post """
+    """API to create a post"""
     try:
         user_id = get_jwt_identity()
         if not user_id:
@@ -34,9 +34,8 @@ def create_post():
         # ✅ Save post to MongoDB
         mongo.db.user_posts.insert_one(post_data)
 
-        # ✅ Emit real-time update using SocketIO
+        # ✅ Emit real-time update using the shared SocketIO instance
         socketio.emit("new_post", post_data, broadcast=True)
-        print(f"📢 Emitting new post: {post_data}")
 
         return jsonify({"message": "Post created successfully!", "post": post_data}), 201
 
@@ -45,9 +44,9 @@ def create_post():
         return jsonify({"error": "Internal Server Error"}), 500
 
 @post_bp.route("/", methods=["GET"])
-@cross_origin(supports_credentials=True)  # ✅ Fix CORS
+@cross_origin(supports_credentials=True)
 def get_posts():
-    """ API to retrieve posts """
+    """API to retrieve posts"""
     try:
         posts = list(mongo.db.user_posts.find().sort("date_post_created", -1))
 

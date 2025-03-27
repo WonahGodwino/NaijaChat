@@ -2,60 +2,49 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import io from "socket.io-client";
 
-const SOCKET_SERVER_URL = "http://localhost:5000";
+const SOCKET_SERVER_URL = "http://localhost:5001"; // ✅ Connect to Node.js WebSocket server
 
 const Chat = () => {
     const navigate = useNavigate();
     const [post, setPost] = useState("");
     const [posts, setPosts] = useState([]);
-    const socket = io(SOCKET_SERVER_URL, {
-        transports: ["websocket"],
-        withCredentials: true
-    });
+    const [socket, setSocket] = useState(null);  // ✅ Store socket in state
 
-    // ✅ Establish WebSocket connection
+    // ✅ Connect to WebSocket server when component mounts
     useEffect(() => {
-        socket.on("connect", () => {
+        const newSocket = io(SOCKET_SERVER_URL, {
+            transports: ["websocket"],  
+            withCredentials: true
+        });
+
+        setSocket(newSocket);  // ✅ Store socket instance in state
+
+        newSocket.on("connect", () => {
             console.log("✅ Connected to WebSocket server");
         });
 
-        socket.on("disconnect", (reason) => {
+        newSocket.on("disconnect", (reason) => {
             console.error("❌ Disconnected from WebSocket:", reason);
         });
 
-        socket.on("new_post", (newPost) => {
+        newSocket.on("new_post", (newPost) => {
             console.log("📩 Received new post:", newPost);
             setPosts((prevPosts) => [...prevPosts, newPost]);
         });
 
         return () => {
             console.log("🔻 Closing WebSocket connection");
-            socket.off("new_post");
-            socket.disconnect();
+            newSocket.off("new_post");
+            newSocket.disconnect();
         };
-    }, []);
+    }, []);  // ✅ Empty dependency array ensures WebSocket is created only once
 
-    // ✅ Fetch posts from backend
-    useEffect(() => {
-        const fetchPosts = async () => {
-            try {
-                const response = await fetch("http://localhost:5000/api/posts", { credentials: "include" });
-                if (!response.ok) throw new Error("Failed to fetch posts");
-                const data = await response.json();
-                if (data.posts) setPosts(data.posts);
-            } catch (error) {
-                console.error("❌ Error fetching posts:", error);
-            }
-        };
-        fetchPosts();
-    }, []);
-
-    // ✅ Send a new post via WebSocket
+    // ✅ Handle posting a new message
     const handlePost = () => {
         if (post.trim() === "" || !socket) return;
-        
-        socket.emit("create_post", { post });
-        setPost("");  // Clear input field
+
+        socket.emit("create_post", { post });  // ✅ Send post via WebSocket
+        setPost("");  
     };
 
     return (
@@ -64,8 +53,8 @@ const Chat = () => {
             <input type="text" value={post} onChange={(e) => setPost(e.target.value)} />
             <button onClick={handlePost}>Post</button>
             <div>
-                {posts.length ? posts.map((post, index) => (
-                    <div key={index}>{post.post}</div>
+                {posts.length ? posts.map((p, index) => (
+                    <div key={index}>{p.post}</div>
                 )) : <p>No posts yet.</p>}
             </div>
         </div>
