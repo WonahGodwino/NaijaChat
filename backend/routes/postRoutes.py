@@ -2,7 +2,6 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from flask_cors import cross_origin
 from instance.database import mongo
-#from instance.socketio import socketio
 from datetime import datetime
 from bson import ObjectId
 
@@ -31,40 +30,10 @@ def create_post():
             "date_post_modified": datetime.utcnow(),
         }
 
-        # ✅ Save post to MongoDB
+        # ✅ Save post to MongoDB (No WebSocket here)
         mongo.db.user_posts.insert_one(post_data)
 
-        # ✅ Emit real-time update using the shared SocketIO instance
-        socketio.emit("new_post", post_data, broadcast=True)
-
         return jsonify({"message": "Post created successfully!", "post": post_data}), 201
-
-    except Exception as e:
-        print("❌ Error:", e)
-        return jsonify({"error": "Internal Server Error"}), 500
-
-@post_bp.route("/", methods=["GET"])
-@cross_origin(supports_credentials=True)
-def get_posts():
-    """API to retrieve posts"""
-    try:
-        posts = list(mongo.db.user_posts.find().sort("date_post_created", -1))
-
-        if not posts:
-            return jsonify({"message": "No posts available", "posts": []}), 200
-
-        formatted_posts = [
-            {
-                "user_id": post["user_id"],
-                "post": post["post"],
-                "post_id": post["post_id"],
-                "date_post_created": post["date_post_created"].isoformat(),
-                "date_post_modified": post["date_post_modified"].isoformat(),
-            }
-            for post in posts
-        ]
-
-        return jsonify({"message": "Posts retrieved successfully!", "posts": formatted_posts}), 200
 
     except Exception as e:
         print("❌ Error:", e)
