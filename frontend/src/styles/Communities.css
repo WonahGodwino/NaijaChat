@@ -1,10 +1,16 @@
-.community-wrapper {
-    width: 60%; /* Set width to 60% of the page */
-    margin: 50px auto; /* Center the container */
+.community-container {
+    width: 60%;
+    margin: 0 auto; /* Remove top margin */
     padding: 20px;
-    border: 2px solid #ccc; /* Add border */
-    border-radius: 10px; /* Rounded corners */
-    background: #f9f9f9; /* Light background */
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); /* Add shadow */
-    text-align: center; /* Center content */
+    border: 2px solid #ccc;
+    border-radius: 10px;
+    background: #f9f9f9;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+    text-align: center;
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    background-color: blanchedalmond;
 }
+

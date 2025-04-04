@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { io } from "socket.io-client";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import "../styles/Chat.css"; // Ensure this CSS file exists!
 
 const DEFAULT_AVATAR_URL = "https://www.example.com/default-avatar.png";
 
@@ -16,7 +17,6 @@ const Chat = () => {
     const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
     const SOCKET_SERVER_URL = process.env.REACT_APP_SOCKET_URL || "http://localhost:5001";
 
-    // ✅ Fetch User Details & Store Defaults
     useEffect(() => {
         const fetchUserDetails = async () => {
             const userId = localStorage.getItem("user_id");
@@ -35,7 +35,6 @@ const Chat = () => {
         fetchUserDetails();
     }, []);
 
-    // ✅ Establish WebSocket
     useEffect(() => {
         const newSocket = io(SOCKET_SERVER_URL, {
             reconnectionAttempts: 5,
@@ -65,12 +64,12 @@ const Chat = () => {
         };
     }, []);
 
-    // ✅ Fetch Existing Posts
     useEffect(() => {
         const fetchPosts = async () => {
             try {
                 const response = await axios.get(`${API_BASE_URL}/posts`);
-                setPosts(response.data.posts);
+                const sortedPosts = response.data.posts.sort((a, b) => new Date(b.date_post_created) - new Date(a.date_post_created));
+                setPosts(sortedPosts);
             } catch (error) {
                 console.error(`❌ Error Fetching Posts (${API_BASE_URL}/posts):`, error.message);
             }
@@ -78,11 +77,10 @@ const Chat = () => {
         fetchPosts();
     }, [API_BASE_URL]);
 
-    // ✅ Fetch Available Communities
     useEffect(() => {
         const fetchCommunities = async () => {
             try {
-                const response = await axios.get(`${API_BASE_URL}/api/communities`);
+                const response = await axios.get(`${API_BASE_URL}/communities`);
                 setCommunities(response.data.communities);
             } catch (error) {
                 console.error("❌ Error Fetching Communities:", error.message);
@@ -91,7 +89,6 @@ const Chat = () => {
         fetchCommunities();
     }, [API_BASE_URL]);
 
-    // ✅ Handle Post Submission
     const handlePost = async () => {
         if (!post.trim() || !socket) return;
 
@@ -113,22 +110,23 @@ const Chat = () => {
     };
 
     return (
-        <div style={{ display: "flex", height: "100vh", fontFamily: "Arial" }}>
-            {/* 🟢 Left Sidebar - Online Users */}
-            <div style={{ width: "20%", padding: "10px", borderRight: "2px solid #ccc", background: "#f9f9f9" }}>
-                <h3>🟢 Online Users</h3>
-                <ul style={{ listStyleType: "none", padding: 0 }}>
+        <div className="chat-container">
+            {/* 🟢 Left Panel - Online Users */}
+            <div className="chat-sidebar-left">
+                <h3>Online Users</h3>
+                <ul>
                     {onlineUsers.length === 0 ? (
                         <p>No users online</p>
                     ) : (
                         onlineUsers.map((user) => (
-                            <li key={user.user_id} style={{ marginBottom: "8px", display: "flex", alignItems: "center" }}>
+                            <li key={user.user_id} className="online-user">
+                                <span className="status-dot"></span>
                                 <img
                                     src={user.avatar || DEFAULT_AVATAR_URL}
                                     alt="avatar"
-                                    style={{ width: "30px", height: "30px", borderRadius: "50%", marginRight: "8px" }}
+                                    className="avatar"
                                 />
-                                {user.username}
+                                <span>{user.username}</span>
                             </li>
                         ))
                     )}
@@ -136,30 +134,23 @@ const Chat = () => {
             </div>
 
             {/* 📝 Center Panel - Posts */}
-            <div style={{ flex: 1, padding: "20px", borderRight: "2px solid #ccc" }}>
+            <div className="chat-center">
                 <h1>Scan Chat</h1>
-
-                {/* Post Input */}
-                <div style={{ marginBottom: "20px" }}>
+                <div className="post-box">
                     <textarea
                         value={post}
                         onChange={(e) => setPost(e.target.value)}
                         placeholder="Type your post..."
                         rows={4}
-                        style={{ width: "100%", padding: "10px" }}
                     />
-                    <button onClick={handlePost} style={{ marginTop: "10px", padding: "8px 16px" }}>
-                        Post
-                    </button>
+                    <button onClick={handlePost}>Post</button>
                 </div>
-
-                {/* Display Posts */}
-                <div>
+                <div className="posts">
                     {posts.length === 0 ? (
                         <p>No posts available.</p>
                     ) : (
                         posts.map((post) => (
-                            <div key={post.post_id} style={{ border: "1px solid #ddd", padding: "10px", marginBottom: "10px" }}>
+                            <div key={post.post_id} className="post-card">
                                 <p>{post.post}</p>
                                 <small>By {post.user_id} — {new Date(post.date_post_created).toLocaleString()}</small>
                             </div>
@@ -168,18 +159,21 @@ const Chat = () => {
                 </div>
             </div>
 
-            {/* 🏛️ Right Sidebar - Communities */}
-            <div style={{ width: "20%", padding: "10px", background: "#f9f9f9" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <h3>🏛️ Communities</h3>
-                    <button onClick={() => navigate("/communities")} style={{ fontSize: "12px" }}>View All</button>
+            {/* 🏛️ Right Panel - Communities */}
+            <div className="chat-sidebar-right">
+                <div className="communities-header">
+                    <h3>Communities</h3>
+                    <button onClick={() => navigate("/communities")}>View All</button>
                 </div>
-
-                <ul style={{ listStyleType: "none", padding: 0 }}>
+                <ul>
                     {communities.length === 0 ? (
                         <p>No communities available</p>
                     ) : (
-                        communities.map((c) => <li key={c.id} style={{ marginBottom: "8px" }}>{c.name}</li>)
+                        communities.map((c) => (
+                            <li key={c.id} className="community-name">
+                                {c.name}
+                            </li>
+                        ))
                     )}
                 </ul>
             </div>
