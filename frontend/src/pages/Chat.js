@@ -1,48 +1,59 @@
 import React, { useState, useEffect } from "react";
 import { io } from "socket.io-client";
 import axios from "axios";
+import { useNavigate } from "react-router-dom";
+
+const DEFAULT_AVATAR_URL = "https://www.example.com/default-avatar.png";
 
 const Chat = () => {
     const [socket, setSocket] = useState(null);
     const [post, setPost] = useState("");
     const [posts, setPosts] = useState([]);
-    const [config, setConfig] = useState({ API_BASE_URL: "", SOCKET_SERVER_URL: "" });
+    const [onlineUsers, setOnlineUsers] = useState([]);
+    const [communities, setCommunities] = useState([]);
+    const navigate = useNavigate();
 
-    // ✅ Fetch Backend Config Securely
+    const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+    const SOCKET_SERVER_URL = process.env.REACT_APP_SOCKET_URL || "http://localhost:5001";
+
+    // ✅ Fetch User Details & Store Defaults
     useEffect(() => {
-        const fetchConfig = async () => {
+        const fetchUserDetails = async () => {
+            const userId = localStorage.getItem("user_id");
+            if (!userId) return;
+
             try {
-                console.log("📡 Fetching config from backend...");
-                const response = await axios.get("http://localhost:5000/api/config");
-                console.log("✅ Config Loaded:", response.data);
-                setConfig(response.data);
+                const response = await axios.get(`${API_BASE_URL}/api/users/${userId}`);
+                const { name, avatar } = response.data;
+
+                localStorage.setItem("user_avatar", avatar || DEFAULT_AVATAR_URL);
+                localStorage.setItem("user_name", name);
             } catch (error) {
-                console.error("❌ Failed to fetch config:", error.message);
+                console.error("❌ Error fetching user details:", error.message);
             }
         };
-
-        fetchConfig();
+        fetchUserDetails();
     }, []);
 
-    // ✅ Establish WebSocket Connection
+    // ✅ Establish WebSocket
     useEffect(() => {
-        if (!config.SOCKET_SERVER_URL) return;
-
-        console.log("🔌 Connecting to WebSocket...");
-        const newSocket = io(config.SOCKET_SERVER_URL, {
-            reconnectionAttempts: 5, // Retry connection 5 times if it fails
-            reconnectionDelay: 2000, // Wait 2 seconds before retrying
+        const newSocket = io(SOCKET_SERVER_URL, {
+            reconnectionAttempts: 5,
+            reconnectionDelay: 2000,
         });
 
         setSocket(newSocket);
 
         newSocket.on("connect", () => {
-            console.log("✅ WebSocket Connected:", newSocket.id);
+            console.log("✅ Connected to WebSocket:", newSocket.id);
         });
 
         newSocket.on("new_post", (newPost) => {
-            console.log("📩 New Post Received via WebSocket:", newPost);
             setPosts((prevPosts) => [newPost, ...prevPosts]);
+        });
+
+        newSocket.on("online_users", (users) => {
+            setOnlineUsers(users);
         });
 
         newSocket.on("disconnect", () => {
@@ -50,102 +61,127 @@ const Chat = () => {
         });
 
         return () => {
-            console.log("🔌 Disconnecting WebSocket...");
             newSocket.disconnect();
         };
-    }, [config.SOCKET_SERVER_URL]);
+    }, []);
 
-    // ✅ Fetch Posts from API
+    // ✅ Fetch Existing Posts
     useEffect(() => {
-        if (!config.API_BASE_URL) return;
-
         const fetchPosts = async () => {
-            const url = `${config.API_BASE_URL}/api/posts`;
-            console.log("📡 Fetching posts from:", url);
-
             try {
-                const response = await axios.get(url);
-                console.log("✅ Posts Fetched:", response.data.posts);
+                const response = await axios.get(`${API_BASE_URL}/posts`);
                 setPosts(response.data.posts);
             } catch (error) {
-                console.error(`❌ Error Fetching Posts (${url}):`, error.message);
+                console.error(`❌ Error Fetching Posts (${API_BASE_URL}/posts):`, error.message);
             }
         };
-
         fetchPosts();
-    }, [config.API_BASE_URL]);
+    }, [API_BASE_URL]);
+
+    // ✅ Fetch Available Communities
+    useEffect(() => {
+        const fetchCommunities = async () => {
+            try {
+                const response = await axios.get(`${API_BASE_URL}/api/communities`);
+                setCommunities(response.data.communities);
+            } catch (error) {
+                console.error("❌ Error Fetching Communities:", error.message);
+            }
+        };
+        fetchCommunities();
+    }, [API_BASE_URL]);
 
     // ✅ Handle Post Submission
     const handlePost = async () => {
-        if (post.trim() === "" || !socket || !config.API_BASE_URL) {
-            console.warn("⚠️ Post is empty or WebSocket/API not initialized!");
-            return;
-        }
-
-        console.log("📤 Sending Post:", post);
+        if (!post.trim() || !socket) return;
 
         try {
             const token = localStorage.getItem("token");
-            if (!token) {
-                alert("⚠️ You need to log in before posting.");
-                return;
-            }
+            if (!token) return alert("⚠️ Please log in to post.");
 
             const response = await axios.post(
-                `${config.API_BASE_URL}/api/posts/create`,
+                `${API_BASE_URL}/api/posts/create`,
                 { post },
-                {
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${token}`,
-                    },
-                }
+                { headers: { Authorization: `Bearer ${token}` } }
             );
 
-            console.log("📥 Response from API:", response.data);
-
-            console.log("✅ Post Created, Sending via WebSocket:", response.data.post);
             socket.emit("create_post", response.data.post);
             setPost("");
         } catch (error) {
-            console.error("❌ Network/API Error:", error.message);
+            console.error("❌ Failed to post:", error.message);
         }
     };
 
     return (
-        <div>
-            <h1>Scan Chat</h1>
-
-            {/* ✅ Show Config (For Debugging) */}
-            <p><strong>API Base URL:</strong> {config.API_BASE_URL || "Loading..."}</p>
-            <p><strong>WebSocket URL:</strong> {config.SOCKET_SERVER_URL || "Loading..."}</p>
-
-            {/* ✅ Post Input Box */}
-            <div>
-                <textarea
-                    value={post}
-                    onChange={(e) => setPost(e.target.value)}
-                    placeholder="Type your post..."
-                />
-                <button onClick={handlePost}>Post</button>
+        <div style={{ display: "flex", height: "100vh", fontFamily: "Arial" }}>
+            {/* 🟢 Left Sidebar - Online Users */}
+            <div style={{ width: "20%", padding: "10px", borderRight: "2px solid #ccc", background: "#f9f9f9" }}>
+                <h3>🟢 Online Users</h3>
+                <ul style={{ listStyleType: "none", padding: 0 }}>
+                    {onlineUsers.length === 0 ? (
+                        <p>No users online</p>
+                    ) : (
+                        onlineUsers.map((user) => (
+                            <li key={user.user_id} style={{ marginBottom: "8px", display: "flex", alignItems: "center" }}>
+                                <img
+                                    src={user.avatar || DEFAULT_AVATAR_URL}
+                                    alt="avatar"
+                                    style={{ width: "30px", height: "30px", borderRadius: "50%", marginRight: "8px" }}
+                                />
+                                {user.username}
+                            </li>
+                        ))
+                    )}
+                </ul>
             </div>
 
-            {/* ✅ Display Posts */}
-            <div>
-                {posts.length === 0 ? (
-                    <p>No posts available, make some posts</p>
-                ) : (
-                    posts.map((post) => (
-                        <div key={post.post_id}>
-                            <p>{post.post}</p>
-                            <small>
-                                Posted by {post.user_id} on{" "}
-                                {new Date(post.date_post_created).toLocaleString()}
-                            </small>
-                            <hr />
-                        </div>
-                    ))
-                )}
+            {/* 📝 Center Panel - Posts */}
+            <div style={{ flex: 1, padding: "20px", borderRight: "2px solid #ccc" }}>
+                <h1>Scan Chat</h1>
+
+                {/* Post Input */}
+                <div style={{ marginBottom: "20px" }}>
+                    <textarea
+                        value={post}
+                        onChange={(e) => setPost(e.target.value)}
+                        placeholder="Type your post..."
+                        rows={4}
+                        style={{ width: "100%", padding: "10px" }}
+                    />
+                    <button onClick={handlePost} style={{ marginTop: "10px", padding: "8px 16px" }}>
+                        Post
+                    </button>
+                </div>
+
+                {/* Display Posts */}
+                <div>
+                    {posts.length === 0 ? (
+                        <p>No posts available.</p>
+                    ) : (
+                        posts.map((post) => (
+                            <div key={post.post_id} style={{ border: "1px solid #ddd", padding: "10px", marginBottom: "10px" }}>
+                                <p>{post.post}</p>
+                                <small>By {post.user_id} — {new Date(post.date_post_created).toLocaleString()}</small>
+                            </div>
+                        ))
+                    )}
+                </div>
+            </div>
+
+            {/* 🏛️ Right Sidebar - Communities */}
+            <div style={{ width: "20%", padding: "10px", background: "#f9f9f9" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <h3>🏛️ Communities</h3>
+                    <button onClick={() => navigate("/communities")} style={{ fontSize: "12px" }}>View All</button>
+                </div>
+
+                <ul style={{ listStyleType: "none", padding: 0 }}>
+                    {communities.length === 0 ? (
+                        <p>No communities available</p>
+                    ) : (
+                        communities.map((c) => <li key={c.id} style={{ marginBottom: "8px" }}>{c.name}</li>)
+                    )}
+                </ul>
             </div>
         </div>
     );

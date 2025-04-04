@@ -39,6 +39,15 @@ const postSchema = new mongoose.Schema({
 });
 const Post = mongoose.model("Post", postSchema);
 
+// ✅ Define Online Users Schema & Model
+const onlineUserSchema = new mongoose.Schema({
+    user_id: { type: String, unique: true },
+    name: String,
+    avatar: String,
+    socketId: String,
+});
+const OnlineUser = mongoose.model("OnlineUser", onlineUserSchema);
+
 // ✅ Initialize WebSocket Server
 const io = new Server(server, {
     cors: {
@@ -49,8 +58,34 @@ const io = new Server(server, {
 
 // ✅ WebSocket Connection Handling
 io.on("connection", (socket) => {
-    console.log("✅ Client connected:", socket.id);
+    console.log(`✅ Client connected: ${socket.id}`);
 
+    // ✅ Handle User Going Online
+    socket.on("user_online", async (userData) => {
+        console.log("🟢 User Online:", userData);
+
+        const { user_id, name, avatar } = userData;
+
+        if (!user_id || !name || !avatar) {
+            console.error("❌ Invalid user data received:", userData);
+            return;
+        }
+
+        try {
+            await OnlineUser.findOneAndUpdate(
+                { user_id },
+                { name, avatar, socketId: socket.id },
+                { upsert: true, new: true }
+            );
+
+            const onlineUsers = await OnlineUser.find({});
+            io.emit("online_users", onlineUsers);
+        } catch (error) {
+            console.error("❌ Error updating online users:", error);
+        }
+    });
+
+    // ✅ Handle New Post Creation
     socket.on("create_post", async (postData) => {
         console.log("📩 New post received:", postData);
 
@@ -62,8 +97,19 @@ io.on("connection", (socket) => {
         io.emit("new_post", postData);
     });
 
-    socket.on("disconnect", () => {
-        console.log("❌ Client disconnected");
+    // ✅ Handle User Disconnect
+    socket.on("disconnect", async () => {
+        console.log(`❌ Client disconnected: ${socket.id}`);
+
+        try {
+            await OnlineUser.findOneAndDelete({ socketId: socket.id });
+
+            // ✅ Broadcast the updated online users list
+            const onlineUsers = await OnlineUser.find({});
+            io.emit("online_users", onlineUsers);
+        } catch (error) {
+            console.error("❌ Error removing user:", error);
+        }
     });
 });
 

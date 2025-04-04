@@ -1,0 +1,10 @@
+.community-wrapper {
+    width: 60%; /* Set width to 60% of the page */
+    margin: 50px auto; /* Center the container */
+    padding: 20px;
+    border: 2px solid #ccc; /* Add border */
+    border-radius: 10px; /* Rounded corners */
+    background: #f9f9f9; /* Light background */
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); /* Add shadow */
+    text-align: center; /* Center content */
+}
