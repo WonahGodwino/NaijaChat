@@ -1,9 +1,10 @@
 import logging
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from instance.database import mongo
+from instance.database import mongo, postgres_conn
 from datetime import datetime
 from bson import ObjectId
+from redis_utils import get_user_profile, cache_user_data
 
 post_bp = Blueprint("posts", __name__)
 
@@ -23,8 +24,25 @@ def create_post():
             logging.warning("⚠️ Post content is missing!")
             return jsonify({"error": "Post content is required!"}), 400
 
+        # ✅ Try to get username & avatar from Redis first
+        user_profile = get_user_profile(user_id)
+
+        if not user_profile:
+            logging.info("📡 User profile not found in Redis, fetching from PostgreSQL...")
+            # Cache user profile from PostgreSQL
+            user_profile = cache_user_data(user_id)
+
+        if not user_profile:
+            logging.error("❌ User not found in PostgreSQL or Redis!")
+            return jsonify({"error": "User not found!"}), 404
+
+        username = user_profile.get("username")
+        avatar = user_profile.get("avatar")
+
         post_data = {
             "user_id": user_id,
+            "username": username,
+            "avatar": avatar,
             "post": post_text,
             "post_id": str(ObjectId()),
             "date_post_created": datetime.utcnow(),
@@ -32,7 +50,6 @@ def create_post():
         }
 
         logging.info(f"✅ Preparing to insert post: {post_data}")
-
         result = mongo.db.user_posts.insert_one(post_data)
 
         if not result.inserted_id:
@@ -40,9 +57,8 @@ def create_post():
             return jsonify({"error": "Failed to save post!"}), 500
 
         logging.info(f"✅ Post successfully inserted with ID: {result.inserted_id}")
-
-        return jsonify({"message": "Post created successfully!", "post": post_data, "debug": "Post saved"}), 201
+        return jsonify({"message": "Post created successfully!", "post": post_data}), 201
 
     except Exception as e:
         logging.error(f"❌ Error creating post: {e}")
-        return jsonify({"error": "Internal Server Error", "details": str(e), "debug": "Post save failed"}), 500
+        return jsonify({"error": "Internal Server Error", "details": str(e)}), 500

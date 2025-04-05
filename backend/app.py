@@ -6,7 +6,9 @@ from flask_jwt_extended import JWTManager
 from dotenv import load_dotenv
 from pymongo import MongoClient
 from flask_socketio import SocketIO
-from pymongo import DESCENDING  
+from pymongo import DESCENDING
+from instance.database import mongo, postgres_conn
+#from commands.migrate_posts import migrate_user_posts  # 👈 Import
 
 # ✅ Load environment variables
 env_path = os.path.join(os.path.dirname(__file__), ".env")
