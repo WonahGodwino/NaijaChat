@@ -27,6 +27,8 @@ def get_all_posts():
 
         for post in posts_list:
             post["_id"] = str(post["_id"])
+            post["date_post_created"] = post["date_post_created"].isoformat()
+            post["date_post_modified"] = post["date_post_modified"].isoformat()
 
         return jsonify({"success": True, "posts": posts_list}), 200
     except Exception as e:
