@@ -2,14 +2,11 @@ import React, { useState, useEffect, useCallback } from "react";
 import { io } from "socket.io-client";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
-import "../styles/Chat.css"; // Ensure this CSS file exists!
+import "../styles/Chat.css";
 
 const DEFAULT_AVATAR_URL = "https://ui-avatars.com/api/?name=";
 
-// Utility function to format names for the avatar URL (trims spaces and replaces them with '+')
-const formatName = (name) => {
-    return name.trim().replace(/\s+/g, '+');
-};
+const formatName = (name) => name.trim().replace(/\s+/g, '+');
 
 const Chat = () => {
     const [socket, setSocket] = useState(null);
@@ -17,16 +14,17 @@ const Chat = () => {
     const [posts, setPosts] = useState([]);
     const [onlineUsers, setOnlineUsers] = useState([]);
     const [communities, setCommunities] = useState([]);
-    const [error, setError] = useState(null); // For error handling in the UI
+    const [error, setError] = useState(null);
     const navigate = useNavigate();
 
     const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
     const SOCKET_SERVER_URL = process.env.REACT_APP_SOCKET_URL || "http://localhost:5001";
 
-    // Fetch user details on mount
+    const userId = localStorage.getItem("user_id");
+    const userName = localStorage.getItem("user_name");
+
     useEffect(() => {
         const fetchUserDetails = async () => {
-            const userId = localStorage.getItem("user_id");
             if (!userId) {
                 setError("⚠️ User ID not found in local storage.");
                 return;
@@ -35,8 +33,6 @@ const Chat = () => {
             try {
                 const response = await axios.get(`${API_BASE_URL}/api/users/${userId}`);
                 const { name, avatar } = response.data;
-
-                // Format name for avatar URL and set it to localStorage
                 localStorage.setItem("user_avatar", avatar || `${DEFAULT_AVATAR_URL}${formatName(name)}`);
                 localStorage.setItem("user_name", name);
             } catch (error) {
@@ -46,9 +42,8 @@ const Chat = () => {
         };
 
         fetchUserDetails();
-    }, []);
+    }, [userId]);
 
-    // Setup WebSocket connection
     useEffect(() => {
         const newSocket = io(SOCKET_SERVER_URL, {
             reconnectionAttempts: 5,
@@ -62,7 +57,7 @@ const Chat = () => {
         });
 
         newSocket.on("new_post", (newPost) => {
-            setPosts((prevPosts) => [newPost, ...prevPosts]);
+            setPosts((prev) => [newPost, ...prev]);
         });
 
         newSocket.on("online_users", (users) => {
@@ -78,11 +73,12 @@ const Chat = () => {
         };
     }, []);
 
-    // Fetch posts from API
     const fetchPosts = useCallback(async () => {
         try {
             const response = await axios.get(`${API_BASE_URL}/posts`);
-            const sortedPosts = response.data.posts.sort((a, b) => new Date(b.date_post_created) - new Date(a.date_post_created));
+            const sortedPosts = response.data.posts.sort(
+                (a, b) => new Date(b.date_post_created) - new Date(a.date_post_created)
+            );
             setPosts(sortedPosts);
         } catch (error) {
             console.error("❌ Error fetching posts:", error.message);
@@ -90,7 +86,10 @@ const Chat = () => {
         }
     }, [API_BASE_URL]);
 
-    // Fetch communities
+    useEffect(() => {
+        fetchPosts();
+    }, [fetchPosts]);
+
     useEffect(() => {
         const fetchCommunities = async () => {
             try {
@@ -104,7 +103,6 @@ const Chat = () => {
         fetchCommunities();
     }, [API_BASE_URL]);
 
-    // Handle post submission
     const handlePost = async () => {
         if (!post.trim() || !socket) return;
 
@@ -122,16 +120,28 @@ const Chat = () => {
             );
 
             socket.emit("create_post", response.data.post);
-            setPost(""); // Clear the post input after successful submission
+            setPost("");
         } catch (error) {
             console.error("❌ Failed to post:", error.message);
             setError("❌ Failed to create a post. Please try again.");
         }
     };
 
+    const handleDeletePost = async (postId) => {
+        const token = localStorage.getItem("token");
+        try {
+            await axios.delete(`${API_BASE_URL}/api/posts/${postId}`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            setPosts((prev) => prev.filter((p) => p.post_id !== postId));
+        } catch (err) {
+            console.error("❌ Failed to delete post:", err.message);
+        }
+    };
+
     return (
         <div className="chat-container">
-            {/* 🟢 Left Panel - Online Users */}
+            {/* 🟢 Left - Online Users */}
             <div className="chat-sidebar-left">
                 <h3>Online Users</h3>
                 <ul>
@@ -153,11 +163,11 @@ const Chat = () => {
                 </ul>
             </div>
 
-            {/* 📝 Center Panel - Posts */}
+            {/* 📝 Center - Posts */}
             <div className="chat-center">
                 <h1>Scan Chat</h1>
-                {/* Display error messages */}
                 {error && <p className="error-message">{error}</p>}
+
                 <div className="post-box">
                     <textarea
                         value={post}
@@ -169,21 +179,43 @@ const Chat = () => {
                         Post
                     </button>
                 </div>
+
                 <div className="posts">
                     {posts.length === 0 ? (
                         <p>No posts available.</p>
                     ) : (
                         posts.map((post) => (
                             <div key={post.post_id} className="post-card">
-                                <p>{post.post}</p>
-                                <small>By {post.username} — {new Date(post.date_post_created).toLocaleString()}</small>
+                                <div className="post-header">
+                                    <img
+                                        src={post.avatar || DEFAULT_AVATAR_URL}
+                                        alt="avatar"
+                                        className="avatar"
+                                    />
+                                    <div>
+                                        <strong>{post.username}</strong>
+                                        <br />
+                                        <small>{new Date(post.date_post_created).toLocaleString()}</small>
+                                    </div>
+                                    {post.user_id === userId && (
+                                        <button className="delete-button" onClick={() => handleDeletePost(post.post_id)}>
+                                            🗑 Delete
+                                        </button>
+                                    )}
+                                </div>
+                                <p className="post-content">{post.post}</p>
+
+                                {/* 💬 Comments section placeholder */}
+                                <div className="comments-section">
+                                    <p><i>Comments go here...</i></p>
+                                </div>
                             </div>
                         ))
                     )}
                 </div>
             </div>
 
-            {/* 🏛️ Right Panel - Communities */}
+            {/* 🏛️ Right - Communities */}
             <div className="chat-sidebar-right">
                 <div className="communities-header">
                     <h3>Communities</h3>

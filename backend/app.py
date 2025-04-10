@@ -8,6 +8,7 @@ from pymongo import MongoClient
 from flask_socketio import SocketIO
 from pymongo import DESCENDING
 from instance.database import mongo, postgres_conn
+#from instance.database import mongo
 #from commands.migrate_posts import migrate_user_posts  # 👈 Import
 
 # ✅ Load environment variables
@@ -28,6 +29,8 @@ if missing_vars:
 
 # ✅ Initialize Flask App
 app = Flask(__name__)
+app.config["MONGO_URI"] = os.getenv("MONGO_URI")
+mongo.init_app(app)
 
 # ✅ Configure JWT
 app.config["JWT_SECRET_KEY"] = os.getenv("JWT_SECRET_KEY")
@@ -67,8 +70,10 @@ def get_config():
         "API_BASE_URL": "http://localhost:5000",
         "SOCKET_SERVER_URL": "http://localhost:5001"
     })
+"""
 # ✅ API Endpoint to Fetch Posts
-@app.route("/api/posts", methods=["GET"])
+
+#@app.route("/api/posts", methods=["GET"])
 def fetch_posts():
     try:
         posts_cursor = user_posts_collection.find({}, {"_id": 0})  # Exclude MongoDB _id
@@ -77,6 +82,7 @@ def fetch_posts():
     except Exception as e:
         logging.error(f"❌ Error fetching posts: {e}")
         return jsonify({"success": False, "error": "Failed to fetch posts"}), 500
+"""
 
 # ✅ Fetch all communities API
 @app.route("/api/communities", methods=["GET"])

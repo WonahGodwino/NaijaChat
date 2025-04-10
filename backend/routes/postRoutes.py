@@ -5,12 +5,36 @@ from instance.database import mongo, postgres_conn
 from datetime import datetime
 from bson import ObjectId
 from redis_utils import get_user_profile, cache_user_data
+from instance.database import mongo
+
+
+#from flask import Blueprint, jsonify
+#from instance.database import mongo
 
 post_bp = Blueprint("posts", __name__)
 
 # ✅ Setup logging
 logging.basicConfig(level=logging.DEBUG)
 
+# ✅ GET: Fetch All Posts
+@post_bp.route("/", methods=["GET"])
+def get_all_posts():
+    try:
+        posts_cursor = mongo.db.user_posts.find()
+        posts_list = list(posts_cursor)
+
+        print("🔍 Posts fetched:", posts_list)
+
+        for post in posts_list:
+            post["_id"] = str(post["_id"])
+
+        return jsonify({"success": True, "posts": posts_list}), 200
+    except Exception as e:
+        print(f"❌ Error fetching posts: {e}")
+        return jsonify({"success": False, "error": "Failed to fetch posts"}), 500
+
+
+# ✅ POST: Create New Post
 @post_bp.route("/create", methods=["POST"])
 @jwt_required()
 def create_post():
@@ -29,7 +53,6 @@ def create_post():
 
         if not user_profile:
             logging.info("📡 User profile not found in Redis, fetching from PostgreSQL...")
-            # Cache user profile from PostgreSQL
             user_profile = cache_user_data(user_id)
 
         if not user_profile:

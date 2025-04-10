@@ -1,35 +1,40 @@
 import click
-from flask.cli import with_appcontext
+from flask import current_app
+from datetime import datetime
 from instance.database import mongo, postgres_conn
 
 @click.command("migrate_user_posts")
-@with_appcontext
-def migrate_user_posts():
-    """Update existing user_posts with username and avatar."""
-    posts = mongo.db.user_posts.find()
+def migrate_user_posts_command():
+    """Migrate all existing user posts by enriching them with username and avatar."""
+    try:
+        posts = mongo.db.user_posts.find({})
 
-    for post in posts:
-        user_id = post.get("user_id")
-        if not user_id:
-            continue
+        for post in posts:
+            user_id = post.get("user_id")
 
-        try:
-            with postgres_conn.cursor() as cursor:
-                cursor.execute("SELECT username, avatar FROM users WHERE id = %s", (user_id,))
-                result = cursor.fetchone()
+            # Skip if already updated
+            if "username" in post and "avatar" in post:
+                continue
 
-            if result:
-                username, avatar = result
+            cursor = postgres_conn.cursor()
+            cursor.execute("SELECT username, avatar FROM users WHERE id = %s", (user_id,))
+            user_data = cursor.fetchone()
+            cursor.close()
 
+            if user_data:
+                username, avatar = user_data
                 mongo.db.user_posts.update_one(
                     {"_id": post["_id"]},
                     {"$set": {
                         "username": username,
-                        "avatar": avatar
+                        "avatar": avatar,
+                        "date_post_modified": datetime.utcnow()
                     }}
                 )
-                print(f"✅ Updated post {post['_id']} with username and avatar.")
+                print(f"✅ Updated post by user {user_id}")
             else:
-                print(f"⚠️ User {user_id} not found in PostgreSQL.")
-        except Exception as e:
-            print(f"❌ Error updating post for user {user_id}: {e}")
+                print(f"⚠️ User ID {user_id} not found in PostgreSQL!")
+
+        print("✅ Migration complete.")
+    except Exception as e:
+        print(f"❌ Migration failed: {e}")
