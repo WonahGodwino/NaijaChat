@@ -3,6 +3,7 @@ import { io } from "socket.io-client";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import "../styles/Chat.css";
+import { formatDistanceToNow, format } from "date-fns"; // Importing date-fns
 
 const DEFAULT_AVATAR_URL = "https://ui-avatars.com/api/?name=";
 
@@ -15,6 +16,10 @@ const Chat = () => {
     const [onlineUsers, setOnlineUsers] = useState([]);
     const [communities, setCommunities] = useState([]);
     const [error, setError] = useState(null);
+    const [currentPage, setCurrentPage] = useState(1);  // Track current page
+    const [totalPages, setTotalPages] = useState(1);  // Track total pages
+    const [postsPerPage] = useState(10);  // Set posts per page (can be dynamic if needed)
+    
     const navigate = useNavigate();
 
     const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
@@ -23,6 +28,7 @@ const Chat = () => {
     const userId = localStorage.getItem("user_id");
     const userName = localStorage.getItem("user_name");
 
+    // Fetch user details
     useEffect(() => {
         const fetchUserDetails = async () => {
             if (!userId) {
@@ -44,6 +50,7 @@ const Chat = () => {
         fetchUserDetails();
     }, [userId]);
 
+    // Connect to WebSocket
     useEffect(() => {
         const newSocket = io(SOCKET_SERVER_URL, {
             reconnectionAttempts: 5,
@@ -73,23 +80,27 @@ const Chat = () => {
         };
     }, []);
 
+    // Fetch posts with pagination
     const fetchPosts = useCallback(async () => {
         try {
-            const response = await axios.get(`${API_BASE_URL}/posts`);
+            const response = await axios.get(`${API_BASE_URL}/posts`, {
+                params: {
+                    page: currentPage,
+                    limit: postsPerPage
+                }
+            });
             const sortedPosts = response.data.posts.sort(
                 (a, b) => new Date(b.date_post_created) - new Date(a.date_post_created)
             );
             setPosts(sortedPosts);
+            setTotalPages(response.data.total_pages);  // Update total pages based on backend response
         } catch (error) {
             console.error("❌ Error fetching posts:", error.message);
             setError("❌ Failed to fetch posts. Please try again.");
         }
-    }, [API_BASE_URL]);
+    }, [API_BASE_URL, currentPage, postsPerPage]);
 
-    useEffect(() => {
-        fetchPosts();
-    }, [fetchPosts]);
-
+    // Fetch communities
     useEffect(() => {
         const fetchCommunities = async () => {
             try {
@@ -103,6 +114,12 @@ const Chat = () => {
         fetchCommunities();
     }, [API_BASE_URL]);
 
+    // Call fetchPosts when currentPage or postsPerPage changes
+    useEffect(() => {
+        fetchPosts();
+    }, [fetchPosts]);
+
+    // Handle new post creation
     const handlePost = async () => {
         if (!post.trim() || !socket) return;
 
@@ -127,6 +144,7 @@ const Chat = () => {
         }
     };
 
+    // Handle delete post
     const handleDeletePost = async (postId) => {
         const token = localStorage.getItem("token");
         try {
@@ -136,6 +154,19 @@ const Chat = () => {
             setPosts((prev) => prev.filter((p) => p.post_id !== postId));
         } catch (err) {
             console.error("❌ Failed to delete post:", err.message);
+        }
+    };
+
+    // Pagination controls
+    const handlePreviousPage = () => {
+        if (currentPage > 1) {
+            setCurrentPage(prev => prev - 1);
+        }
+    };
+
+    const handleNextPage = () => {
+        if (currentPage < totalPages) {
+            setCurrentPage(prev => prev + 1);
         }
     };
 
@@ -152,7 +183,7 @@ const Chat = () => {
                             <li key={user.user_id} className="online-user">
                                 <span className="status-dot"></span>
                                 <img
-                                    src={user.avatar || DEFAULT_AVATAR_URL}
+                                    src={user.avatar || `${DEFAULT_AVATAR_URL}${formatName(user.username)}`}
                                     alt="avatar"
                                     className="avatar"
                                 />
@@ -188,14 +219,17 @@ const Chat = () => {
                             <div key={post.post_id} className="post-card">
                                 <div className="post-header">
                                     <img
-                                        src={post.avatar || DEFAULT_AVATAR_URL}
+                                        src={post.avatar || `${DEFAULT_AVATAR_URL}${formatName(post.username)}`}
                                         alt="avatar"
                                         className="avatar"
                                     />
                                     <div>
                                         <strong>{post.username}</strong>
                                         <br />
-                                        <small>{new Date(post.date_post_created).toLocaleString()}</small>
+                                        {/* Date formatting with date-fns */}
+                                        <small>
+                                            {formatDistanceToNow(new Date(post.date_post_created), { addSuffix: true })} 
+                                        </small>
                                     </div>
                                     {post.user_id === userId && (
                                         <button className="delete-button" onClick={() => handleDeletePost(post.post_id)}>
@@ -212,6 +246,17 @@ const Chat = () => {
                             </div>
                         ))
                     )}
+                </div>
+
+                {/* Pagination Controls */}
+                <div className="pagination">
+                    <button onClick={handlePreviousPage} disabled={currentPage === 1}>
+                        Previous
+                    </button>
+                    <span>Page {currentPage} of {totalPages}</span>
+                    <button onClick={handleNextPage} disabled={currentPage === totalPages}>
+                        Next
+                    </button>
                 </div>
             </div>
 
