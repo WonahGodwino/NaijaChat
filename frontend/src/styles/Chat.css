@@ -101,3 +101,12 @@
     align-items: center;
     justify-content: center;
 }
+.preview-container {
+    position: relative;
+    cursor: grab;
+  }
+  
+  .preview-container:active {
+    cursor: grabbing;
+  }
+  

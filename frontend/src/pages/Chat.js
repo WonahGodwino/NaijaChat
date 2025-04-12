@@ -1,4 +1,3 @@
-// ...existing imports
 import React, { useState, useEffect, useCallback } from "react";
 import { io } from "socket.io-client";
 import axios from "axios";
@@ -213,10 +212,33 @@ const Chat = () => {
                         rows={4}
                     />
                     <input type="file" accept="image/*" multiple onChange={handleImageSelect} />
+                    
                     {imagePreviews.length > 0 && (
-                        <div className="preview-images">
+                        <div className="preview-images image-grid">
                             {imagePreviews.map((src, i) => (
-                                <div key={i} className="preview-wrapper">
+                                <div
+                                    key={i}
+                                    className="preview-wrapper"
+                                    draggable
+                                    onDragStart={(e) => e.dataTransfer.setData("imageIndex", i)}
+                                    onDragOver={(e) => e.preventDefault()}
+                                    onDrop={(e) => {
+                                        const draggedIndex = parseInt(e.dataTransfer.getData("imageIndex"));
+                                        if (draggedIndex === i) return;
+
+                                        const updatedPreviews = [...imagePreviews];
+                                        const updatedImages = [...images];
+
+                                        const [draggedPreview] = updatedPreviews.splice(draggedIndex, 1);
+                                        const [draggedImage] = updatedImages.splice(draggedIndex, 1);
+
+                                        updatedPreviews.splice(i, 0, draggedPreview);
+                                        updatedImages.splice(i, 0, draggedImage);
+
+                                        setImagePreviews(updatedPreviews);
+                                        setImages(updatedImages);
+                                    }}
+                                >
                                     <img src={src} alt={`preview-${i}`} className="preview" />
                                     <button
                                         className="remove-btn"
@@ -229,6 +251,7 @@ const Chat = () => {
                             ))}
                         </div>
                     )}
+                    
                     {uploadProgress > 0 && uploadProgress < 100 && <p>Uploading... {uploadProgress}%</p>}
                     <button onClick={handlePost}>Post</button>
                 </div>
