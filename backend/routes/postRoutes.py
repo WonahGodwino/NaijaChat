@@ -1,49 +1,47 @@
+import os
 import logging
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, current_app, url_for
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from instance.database import mongo, postgres_conn
+from werkzeug.utils import secure_filename
+from instance.database import mongo
 from datetime import datetime
 from bson import ObjectId
 from redis_utils import get_user_profile, cache_user_data
-from instance.database import mongo
 
 post_bp = Blueprint("posts", __name__)
-
-# ✅ Setup logging
 logging.basicConfig(level=logging.DEBUG)
+
+# Configuration
+UPLOAD_FOLDER = "static/uploads"
+ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp"}
+
+# Ensure upload folder exists
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
+def allowed_file(filename):
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 # ✅ GET: Fetch All Posts with Pagination
 @post_bp.route("/", methods=["GET"])
 def get_all_posts():
     try:
-        # Get the page and limit from query parameters (default to page 1 and limit 10)
-        page = int(request.args.get("page", 1))  # Default page is 1
-        limit = int(request.args.get("limit", 10))  # Default limit is 10
-
-        # Ensure valid values for page and limit
+        page = int(request.args.get("page", 1))
+        limit = int(request.args.get("limit", 10))
         if page < 1 or limit < 1:
             return jsonify({"success": False, "error": "Invalid page or limit value"}), 400
 
-        # Calculate the number of posts to skip
         skip = (page - 1) * limit
-
-        # Fetch the total count of posts
         total_count = mongo.db.user_posts.count_documents({})
-
-        # Fetch the posts for the current page
         posts_cursor = mongo.db.user_posts.find({}).skip(skip).limit(limit)
         posts_list = list(posts_cursor)
 
-        # Process posts
         for post in posts_list:
             post["_id"] = str(post["_id"])
             post["date_post_created"] = post["date_post_created"].isoformat()
             post["date_post_modified"] = post["date_post_modified"].isoformat()
 
-        # Calculate total number of pages
         total_pages = (total_count // limit) + (1 if total_count % limit else 0)
 
-        # Return the posts and pagination information
         return jsonify({
             "success": True,
             "posts": posts_list,
@@ -57,53 +55,57 @@ def get_all_posts():
         logging.error(f"❌ Error fetching posts: {e}")
         return jsonify({"success": False, "error": "Failed to fetch posts"}), 500
 
-
-# ✅ POST: Create New Post
+# ✅ POST: Create New Post (text + optional images)
 @post_bp.route("/create", methods=["POST"])
 @jwt_required()
 def create_post():
-    """API to create a post"""
     try:
         user_id = get_jwt_identity()
-        data = request.get_json()
-        post_text = data.get("post")
-
-        if not post_text:
-            logging.warning("⚠️ Post content is missing!")
-            return jsonify({"error": "Post content is required!"}), 400
-
-        # ✅ Try to get username & avatar from Redis first
+        post_text = request.form.get("post", "").strip()
+        if not post_text and not request.files:
+            return jsonify({"error": "Post content or image required!"}), 400
+        
+         # ✅ Trying to get user profile redis first
         user_profile = get_user_profile(user_id)
-
         if not user_profile:
-            logging.info("📡 User profile not found in Redis, fetching from PostgreSQL...")
             user_profile = cache_user_data(user_id)
-
         if not user_profile:
-            logging.error("❌ User not found in PostgreSQL or Redis!")
             return jsonify({"error": "User not found!"}), 404
 
         username = user_profile.get("username")
         avatar = user_profile.get("avatar")
+
+        image_urls = []
+
+        # ✅ Handle images (multiple)
+        for file in request.files.getlist("images"):
+            if file and allowed_file(file.filename):
+                filename = secure_filename(file.filename)
+                unique_name = f"{ObjectId()}_{filename}"
+                file_path = os.path.join(UPLOAD_FOLDER, unique_name)
+                file.save(file_path)
+
+                image_url = url_for('static', filename=f"uploads/{unique_name}", _external=True)
+                image_urls.append(image_url)
+            else:
+                logging.warning(f"⚠️ Skipped invalid file: {file.filename}")
 
         post_data = {
             "user_id": user_id,
             "username": username,
             "avatar": avatar,
             "post": post_text,
+            "images": image_urls,
             "post_id": str(ObjectId()),
             "date_post_created": datetime.utcnow(),
             "date_post_modified": datetime.utcnow(),
         }
 
-        logging.info(f"✅ Preparing to insert post: {post_data}")
         result = mongo.db.user_posts.insert_one(post_data)
-
         if not result.inserted_id:
-            logging.error("❌ MongoDB insert failed!")
             return jsonify({"error": "Failed to save post!"}), 500
 
-        logging.info(f"✅ Post successfully inserted with ID: {result.inserted_id}")
+        logging.info(f"✅ Post created: {post_data['post_id']}")
         return jsonify({"message": "Post created successfully!", "post": post_data}), 201
 
     except Exception as e:

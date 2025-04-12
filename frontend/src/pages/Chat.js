@@ -1,127 +1,135 @@
+// ...existing imports
 import React, { useState, useEffect, useCallback } from "react";
 import { io } from "socket.io-client";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import imageCompression from "browser-image-compression";
+import { formatDistanceToNow } from "date-fns";
 import "../styles/Chat.css";
-import { formatDistanceToNow, format } from "date-fns"; // Importing date-fns
 
 const DEFAULT_AVATAR_URL = "https://ui-avatars.com/api/?name=";
-
 const formatName = (name) => name.trim().replace(/\s+/g, '+');
 
 const Chat = () => {
     const [socket, setSocket] = useState(null);
     const [post, setPost] = useState("");
+    const [images, setImages] = useState([]);
+    const [imagePreviews, setImagePreviews] = useState([]);
+    const [uploadProgress, setUploadProgress] = useState(0);
     const [posts, setPosts] = useState([]);
     const [onlineUsers, setOnlineUsers] = useState([]);
     const [communities, setCommunities] = useState([]);
     const [error, setError] = useState(null);
-    const [currentPage, setCurrentPage] = useState(1);  // Track current page
-    const [totalPages, setTotalPages] = useState(1);  // Track total pages
-    const [postsPerPage] = useState(10);  // Set posts per page (can be dynamic if needed)
-    
-    const navigate = useNavigate();
+    const [currentPage, setCurrentPage] = useState(1);
+    const [totalPages, setTotalPages] = useState(1);
+    const [postsPerPage] = useState(10);
 
+    const navigate = useNavigate();
     const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
     const SOCKET_SERVER_URL = process.env.REACT_APP_SOCKET_URL || "http://localhost:5001";
-
     const userId = localStorage.getItem("user_id");
-    const userName = localStorage.getItem("user_name");
 
-    // Fetch user details
     useEffect(() => {
         const fetchUserDetails = async () => {
-            if (!userId) {
-                setError("⚠️ User ID not found in local storage.");
-                return;
-            }
-
+            if (!userId) return setError("User ID not found in local storage.");
             try {
-                const response = await axios.get(`${API_BASE_URL}/api/users/${userId}`);
-                const { name, avatar } = response.data;
-                localStorage.setItem("user_avatar", avatar || `${DEFAULT_AVATAR_URL}${formatName(name)}`);
-                localStorage.setItem("user_name", name);
-            } catch (error) {
-                console.error("❌ Error fetching user details:", error.message);
-                setError("❌ Failed to fetch user details. Please try again.");
+                const { data } = await axios.get(`${API_BASE_URL}/api/users/${userId}`);
+                localStorage.setItem("user_avatar", data.avatar || `${DEFAULT_AVATAR_URL}${formatName(data.name)}`);
+                localStorage.setItem("user_name", data.name);
+            } catch (err) {
+                console.error("User fetch error:", err);
+                setError("Failed to fetch user profile.");
             }
         };
-
         fetchUserDetails();
     }, [userId]);
 
-    // Connect to WebSocket
     useEffect(() => {
-        const newSocket = io(SOCKET_SERVER_URL, {
-            reconnectionAttempts: 5,
-            reconnectionDelay: 2000,
-        });
-
+        const newSocket = io(SOCKET_SERVER_URL);
         setSocket(newSocket);
 
-        newSocket.on("connect", () => {
-            console.log("✅ Connected to WebSocket:", newSocket.id);
-        });
+        newSocket.on("connect", () => console.log("WebSocket connected:", newSocket.id));
+        newSocket.on("new_post", (newPost) => setPosts((prev) => [newPost, ...prev]));
+        newSocket.on("online_users", (users) => setOnlineUsers(users));
+        newSocket.on("disconnect", () => console.warn("WebSocket disconnected"));
 
-        newSocket.on("new_post", (newPost) => {
-            setPosts((prev) => [newPost, ...prev]);
-        });
-
-        newSocket.on("online_users", (users) => {
-            setOnlineUsers(users);
-        });
-
-        newSocket.on("disconnect", () => {
-            console.warn("❌ WebSocket Disconnected");
-        });
-
-        return () => {
-            newSocket.disconnect();
-        };
+        return () => newSocket.disconnect();
     }, []);
 
-    // Fetch posts with pagination
     const fetchPosts = useCallback(async () => {
         try {
             const response = await axios.get(`${API_BASE_URL}/posts`, {
-                params: {
-                    page: currentPage,
-                    limit: postsPerPage
-                }
+                params: { page: currentPage, limit: postsPerPage },
             });
-            const sortedPosts = response.data.posts.sort(
+
+            const sorted = response.data.posts.sort(
                 (a, b) => new Date(b.date_post_created) - new Date(a.date_post_created)
             );
-            setPosts(sortedPosts);
-            setTotalPages(response.data.total_pages);  // Update total pages based on backend response
-        } catch (error) {
-            console.error("❌ Error fetching posts:", error.message);
-            setError("❌ Failed to fetch posts. Please try again.");
+
+            setPosts(sorted);
+            setTotalPages(response.data.total_pages);
+        } catch (err) {
+            console.error("Post fetch error:", err);
+            setError("Failed to load posts.");
         }
     }, [API_BASE_URL, currentPage, postsPerPage]);
 
-    // Fetch communities
+    useEffect(() => {
+        fetchPosts();
+    }, [fetchPosts]);
+
     useEffect(() => {
         const fetchCommunities = async () => {
             try {
-                const response = await axios.get(`${API_BASE_URL}/communities`);
-                setCommunities(response.data.communities);
-            } catch (error) {
-                console.error("❌ Error fetching communities:", error.message);
-                setError("❌ Failed to fetch communities. Please try again.");
+                const res = await axios.get(`${API_BASE_URL}/communities`);
+                setCommunities(res.data.communities);
+            } catch (err) {
+                console.error("Community fetch error:", err);
             }
         };
         fetchCommunities();
     }, [API_BASE_URL]);
 
-    // Call fetchPosts when currentPage or postsPerPage changes
-    useEffect(() => {
-        fetchPosts();
-    }, [fetchPosts]);
+    const handleImageSelect = async (e) => {
+        const files = Array.from(e.target.files);
+        const previews = [];
+        const compressedImages = [];
 
-    // Handle new post creation
+        for (let file of files) {
+            try {
+                const compressed = await imageCompression(file, {
+                    maxSizeMB: 1,
+                    maxWidthOrHeight: 800,
+                    useWebWorker: true,
+                });
+                compressedImages.push(compressed);
+                previews.push(URL.createObjectURL(compressed));
+            } catch (err) {
+                console.error("Image compression error:", err);
+            }
+        }
+
+        setImages((prev) => [...prev, ...compressedImages]);
+        setImagePreviews((prev) => [...prev, ...previews]);
+    };
+
+    const handleRemoveImage = (index) => {
+        const newImages = [...images];
+        const newPreviews = [...imagePreviews];
+        newImages.splice(index, 1);
+        newPreviews.splice(index, 1);
+        setImages(newImages);
+        setImagePreviews(newPreviews);
+    };
+
+    const handleDrop = (e) => {
+        e.preventDefault();
+        const input = { target: { files: e.dataTransfer.files } };
+        handleImageSelect(input);
+    };
+
     const handlePost = async () => {
-        if (!post.trim() || !socket) return;
+        if (!post.trim() && images.length === 0) return;
 
         try {
             const token = localStorage.getItem("token");
@@ -130,21 +138,32 @@ const Chat = () => {
                 return;
             }
 
-            const response = await axios.post(
-                `${API_BASE_URL}/api/posts/create`,
-                { post },
-                { headers: { Authorization: `Bearer ${token}` } }
-            );
+            const formData = new FormData();
+            formData.append("post", post);
+            images.forEach((img, i) => formData.append("images", img, img.name));
 
-            socket.emit("create_post", response.data.post);
+            const res = await axios.post(`${API_BASE_URL}/api/posts/create`, formData, {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    "Content-Type": "multipart/form-data",
+                },
+                onUploadProgress: (e) => {
+                    const percent = Math.round((e.loaded * 100) / e.total);
+                    setUploadProgress(percent);
+                },
+            });
+
+            socket.emit("create_post", res.data.post);
             setPost("");
-        } catch (error) {
-            console.error("❌ Failed to post:", error.message);
-            setError("❌ Failed to create a post. Please try again.");
+            setImages([]);
+            setImagePreviews([]);
+            setUploadProgress(0);
+        } catch (err) {
+            console.error("Post error:", err);
+            setError("Failed to post. Please try again.");
         }
     };
 
-    // Handle delete post
     const handleDeletePost = async (postId) => {
         const token = localStorage.getItem("token");
         try {
@@ -153,26 +172,13 @@ const Chat = () => {
             });
             setPosts((prev) => prev.filter((p) => p.post_id !== postId));
         } catch (err) {
-            console.error("❌ Failed to delete post:", err.message);
-        }
-    };
-
-    // Pagination controls
-    const handlePreviousPage = () => {
-        if (currentPage > 1) {
-            setCurrentPage(prev => prev - 1);
-        }
-    };
-
-    const handleNextPage = () => {
-        if (currentPage < totalPages) {
-            setCurrentPage(prev => prev + 1);
+            console.error("Delete post error:", err);
         }
     };
 
     return (
         <div className="chat-container">
-            {/* 🟢 Left - Online Users */}
+            {/* 👥 Sidebar - Online Users */}
             <div className="chat-sidebar-left">
                 <h3>Online Users</h3>
                 <ul>
@@ -199,18 +205,35 @@ const Chat = () => {
                 <h1>Scan Chat</h1>
                 {error && <p className="error-message">{error}</p>}
 
-                <div className="post-box">
+                <div className="post-box" onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}>
                     <textarea
                         value={post}
                         onChange={(e) => setPost(e.target.value)}
                         placeholder="Type your post..."
                         rows={4}
                     />
-                    <button onClick={handlePost} disabled={!post.trim() || !socket}>
-                        Post
-                    </button>
+                    <input type="file" accept="image/*" multiple onChange={handleImageSelect} />
+                    {imagePreviews.length > 0 && (
+                        <div className="preview-images">
+                            {imagePreviews.map((src, i) => (
+                                <div key={i} className="preview-wrapper">
+                                    <img src={src} alt={`preview-${i}`} className="preview" />
+                                    <button
+                                        className="remove-btn"
+                                        onClick={() => handleRemoveImage(i)}
+                                        title="Remove image"
+                                    >
+                                        ✖
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                    {uploadProgress > 0 && uploadProgress < 100 && <p>Uploading... {uploadProgress}%</p>}
+                    <button onClick={handlePost}>Post</button>
                 </div>
 
+                {/* Posts */}
                 <div className="posts">
                     {posts.length === 0 ? (
                         <p>No posts available.</p>
@@ -224,12 +247,8 @@ const Chat = () => {
                                         className="avatar"
                                     />
                                     <div>
-                                        <strong>{post.username}</strong>
-                                        <br />
-                                        {/* Date formatting with date-fns */}
-                                        <small>
-                                            {formatDistanceToNow(new Date(post.date_post_created), { addSuffix: true })} 
-                                        </small>
+                                        <strong>{post.username}</strong><br />
+                                        <small>{formatDistanceToNow(new Date(post.date_post_created), { addSuffix: true })}</small>
                                     </div>
                                     {post.user_id === userId && (
                                         <button className="delete-button" onClick={() => handleDeletePost(post.post_id)}>
@@ -238,29 +257,30 @@ const Chat = () => {
                                     )}
                                 </div>
                                 <p className="post-content">{post.post}</p>
-
-                                {/* 💬 Comments section placeholder */}
-                                <div className="comments-section">
-                                    <p><i>Comments go here...</i></p>
-                                </div>
+                                {post.images && post.images.length > 0 && (
+                                    <div className="post-images">
+                                        {post.images.map((img, i) => (
+                                            <img key={i} src={img} alt={`post-img-${i}`} className="post-img" />
+                                        ))}
+                                    </div>
+                                )}
                             </div>
                         ))
                     )}
                 </div>
 
-                {/* Pagination Controls */}
                 <div className="pagination">
-                    <button onClick={handlePreviousPage} disabled={currentPage === 1}>
+                    <button onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1}>
                         Previous
                     </button>
                     <span>Page {currentPage} of {totalPages}</span>
-                    <button onClick={handleNextPage} disabled={currentPage === totalPages}>
+                    <button onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>
                         Next
                     </button>
                 </div>
             </div>
 
-            {/* 🏛️ Right - Communities */}
+            {/* 🏛️ Sidebar - Communities */}
             <div className="chat-sidebar-right">
                 <div className="communities-header">
                     <h3>Communities</h3>
@@ -271,9 +291,7 @@ const Chat = () => {
                         <p>No communities available</p>
                     ) : (
                         communities.map((c) => (
-                            <li key={c.id} className="community-name">
-                                {c.name}
-                            </li>
+                            <li key={c.id} className="community-name">{c.name}</li>
                         ))
                     )}
                 </ul>
