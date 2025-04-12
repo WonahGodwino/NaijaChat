@@ -5,6 +5,9 @@ import { useNavigate } from "react-router-dom";
 import imageCompression from "browser-image-compression";
 import { formatDistanceToNow } from "date-fns";
 import "../styles/Chat.css";
+import "../styles/button.css";  // Make sure this path is correct depending on your folder structure
+
+import Button from "../components/Button"; // Import the new Button component
 
 const DEFAULT_AVATAR_URL = "https://ui-avatars.com/api/?name=";
 const formatName = (name) => name.trim().replace(/\s+/g, '+');
@@ -22,6 +25,8 @@ const Chat = () => {
     const [currentPage, setCurrentPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
     const [postsPerPage] = useState(10);
+    const [editingCommentPostId, setEditingCommentPostId] = useState(null);
+    const [newComment, setNewComment] = useState("");
 
     const navigate = useNavigate();
     const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
@@ -175,6 +180,70 @@ const Chat = () => {
         }
     };
 
+    const handleLikePost = async (postId) => {
+        const token = localStorage.getItem("token");
+        try {
+            const res = await axios.post(
+                `${API_BASE_URL}/api/posts/like/${postId}`,
+                {},
+                {
+                    headers: { Authorization: `Bearer ${token}` },
+                }
+            );
+            setPosts((prev) =>
+                prev.map((post) =>
+                    post.post_id === postId
+                        ? { ...post, likes: Array.isArray(res.data.likes) ? res.data.likes : [] }
+                        : post
+                )
+            );
+        } catch (err) {
+            console.error("Like post error:", err);
+        }
+    };
+
+    const handleCommentChange = (e) => {
+        setNewComment(e.target.value);
+    };
+
+    const handleCommentSubmit = async (postId) => {
+        if (!newComment.trim()) return;
+
+        const token = localStorage.getItem("token");
+        try {
+            const res = await axios.post(
+                `${API_BASE_URL}/api/comments/create`,
+                { post_id: postId, comment: newComment },
+                {
+                    headers: { Authorization: `Bearer ${token}` },
+                }
+            );
+
+            setPosts((prev) =>
+                prev.map((post) =>
+                    post.post_id === postId
+                        ? {
+                              ...post,
+                              comments: Array.isArray(post.comments)
+                                  ? [res.data.comment, ...post.comments]
+                                  : [res.data.comment],
+                          }
+                        : post
+                )
+            );
+
+            // Clear the comment textarea after submission
+            setNewComment("");
+            setEditingCommentPostId(null);
+        } catch (err) {
+            console.error("Comment post error:", err);
+        }
+    };
+
+    const handleShowCommentBox = (postId) => {
+        setEditingCommentPostId(postId);
+    };
+
     return (
         <div className="chat-container">
             {/* 👥 Sidebar - Online Users */}
@@ -216,29 +285,7 @@ const Chat = () => {
                     {imagePreviews.length > 0 && (
                         <div className="preview-images image-grid">
                             {imagePreviews.map((src, i) => (
-                                <div
-                                    key={i}
-                                    className="preview-wrapper"
-                                    draggable
-                                    onDragStart={(e) => e.dataTransfer.setData("imageIndex", i)}
-                                    onDragOver={(e) => e.preventDefault()}
-                                    onDrop={(e) => {
-                                        const draggedIndex = parseInt(e.dataTransfer.getData("imageIndex"));
-                                        if (draggedIndex === i) return;
-
-                                        const updatedPreviews = [...imagePreviews];
-                                        const updatedImages = [...images];
-
-                                        const [draggedPreview] = updatedPreviews.splice(draggedIndex, 1);
-                                        const [draggedImage] = updatedImages.splice(draggedIndex, 1);
-
-                                        updatedPreviews.splice(i, 0, draggedPreview);
-                                        updatedImages.splice(i, 0, draggedImage);
-
-                                        setImagePreviews(updatedPreviews);
-                                        setImages(updatedImages);
-                                    }}
-                                >
+                                <div key={i} className="preview-wrapper">
                                     <img src={src} alt={`preview-${i}`} className="preview" />
                                     <button
                                         className="remove-btn"
@@ -253,7 +300,7 @@ const Chat = () => {
                     )}
                     
                     {uploadProgress > 0 && uploadProgress < 100 && <p>Uploading... {uploadProgress}%</p>}
-                    <button onClick={handlePost}>Post</button>
+                    <Button onClick={handlePost}>Post</Button>
                 </div>
 
                 {/* Posts */}
@@ -274,9 +321,9 @@ const Chat = () => {
                                         <small>{formatDistanceToNow(new Date(post.date_post_created), { addSuffix: true })}</small>
                                     </div>
                                     {post.user_id === userId && (
-                                        <button className="delete-button" onClick={() => handleDeletePost(post.post_id)}>
+                                        <Button className="delete-button" onClick={() => handleDeletePost(post.post_id)}>
                                             🗑 Delete
-                                        </button>
+                                        </Button>
                                     )}
                                 </div>
                                 <p className="post-content">{post.post}</p>
@@ -287,34 +334,83 @@ const Chat = () => {
                                         ))}
                                     </div>
                                 )}
+                                <div className="post-actions">
+                                    <Button
+                                        className="like-button"
+                                        onClick={() => handleLikePost(post.post_id)}
+                                    >
+                                        👍 Like ({Array.isArray(post.likes) ? post.likes.length : 0})
+                                    </Button>
+                                    <Button
+                                        className="comment-button"
+                                        onClick={() => handleShowCommentBox(post.post_id)}
+                                    >
+                                        💬 Comment
+                                    </Button>
+                                </div>
+
+                                {/* Comment Section */}
+                                {editingCommentPostId === post.post_id && (
+                                    <div className="comment-box">
+                                        <textarea
+                                            value={newComment}
+                                            onChange={handleCommentChange}
+                                            placeholder="Write a comment..."
+                                        />
+                                        <Button onClick={() => handleCommentSubmit(post.post_id)}>
+                                            Submit Comment
+                                        </Button>
+                                    </div>
+                                )}
+
+                                <div className="comments-section">
+                                    {Array.isArray(post.comments) && post.comments.length > 0 ? (
+                                        post.comments.map((comment) => (
+                                            <div key={comment.comment_id} className="comment">
+                                                <strong>{comment.username}</strong>: {comment.comment}
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <p>No comments yet.</p>
+                                    )}
+                                </div>
                             </div>
                         ))
                     )}
                 </div>
 
+                {/* Pagination */}
                 <div className="pagination">
-                    <button onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1}>
+                    <Button
+                        onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
+                        disabled={currentPage === 1}
+                    >
                         Previous
-                    </button>
-                    <span>Page {currentPage} of {totalPages}</span>
-                    <button onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>
+                    </Button>
+                    <span>
+                        Page {currentPage} of {totalPages}
+                    </span>
+                    <Button
+                        onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
+                        disabled={currentPage === totalPages}
+                    >
                         Next
-                    </button>
+                    </Button>
                 </div>
             </div>
 
-            {/* 🏛️ Sidebar - Communities */}
+            {/* 📢 Sidebar - Communities */}
             <div className="chat-sidebar-right">
-                <div className="communities-header">
-                    <h3>Communities</h3>
-                    <button onClick={() => navigate("/communities")}>View All</button>
-                </div>
+                <h3>Communities</h3>
                 <ul>
                     {communities.length === 0 ? (
                         <p>No communities available</p>
                     ) : (
-                        communities.map((c) => (
-                            <li key={c.id} className="community-name">{c.name}</li>
+                        communities.map((community) => (
+                            <li key={community.community_id} className="community-item">
+                                <strong>{community.name}</strong>
+                                <p>{community.description}</p>
+                            </li>
                         ))
                     )}
                 </ul>

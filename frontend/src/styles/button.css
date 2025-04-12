@@ -1,0 +1,48 @@
+/* General button styles for uniformity */
+.button {
+    padding: 10px 20px;
+    font-size: 16px;
+    border-radius: 5px;
+    border: none;
+    cursor: pointer;
+    transition: background-color 0.3s ease;
+    background-color: #4caf50; /* Default button color */
+    color: white;
+}
+
+.button:hover:not(:disabled) {
+    background-color: #45a049; /* Slightly darker shade on hover */
+}
+
+.button:disabled {
+    background-color: #bcbcbc; /* Disabled button color */
+    cursor: not-allowed;
+}
+
+.button.delete-button {
+    background-color: #f44336; /* Red color for delete buttons */
+}
+
+.button.delete-button:hover:not(:disabled) {
+    background-color: #e53935;
+}
+
+.button.like-button {
+    background-color: #2196f3; /* Blue color for like buttons */
+}
+
+.button.like-button:hover:not(:disabled) {
+    background-color: #1976d2;
+}
+
+.button.comment-button {
+    background-color: #ff9800; /* Orange color for comment buttons */
+}
+
+.button.comment-button:hover:not(:disabled) {
+    background-color: #fb8c00;
+}
+
+.button.uploading {
+    background-color: #ff9800; /* Orange color for uploading state */
+}
