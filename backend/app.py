@@ -8,6 +8,7 @@ from pymongo import MongoClient
 from flask_socketio import SocketIO
 from pymongo import DESCENDING
 from instance.database import mongo, postgres_conn
+
 #from instance.database import mongo
 #from commands.migrate_posts import migrate_user_posts  # 👈 Import
 
@@ -56,12 +57,18 @@ from routes.commentRoutes import comment_bp
 from routes.userRoutes import user_bp
 from routes.postRoutes import post_bp
 from routes.communityRoutes import community_bp  
+from routes.interestRoutes import interest_bp  # Import the blueprint
+
+
+
 
 app.register_blueprint(auth_bp, url_prefix="/api/auth")
 app.register_blueprint(comment_bp, url_prefix="/api/comments")
 app.register_blueprint(user_bp, url_prefix="/api/users")
 app.register_blueprint(post_bp, url_prefix="/api/posts")
 app.register_blueprint(community_bp, url_prefix="/api/communities")  
+app.register_blueprint(interest_bp, url_prefix="/api/interests")
+
 
 
 @app.route("/api/config", methods=["GET"])

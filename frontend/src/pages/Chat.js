@@ -6,6 +6,9 @@ import imageCompression from "browser-image-compression";
 import { formatDistanceToNow } from "date-fns";
 import "../styles/Chat.css";
 import "../styles/button.css";  // Make sure this path is correct depending on your folder structure
+import { ToastContainer, toast } from "react-toastify";
+import 'react-toastify/dist/ReactToastify.css';
+
 
 import Button from "../components/Button"; // Import the new Button component
 
@@ -47,7 +50,81 @@ const Chat = () => {
         };
         fetchUserDetails();
     }, [userId]);
+    const [showCreateForm, setShowCreateForm] = useState(false);
+const [communityName, setCommunityName] = useState("");
+const [selectedInterest, setSelectedInterest] = useState("");
+const [interests, setInterests] = useState([]);
 
+useEffect(() => {
+    const fetchInterests = async () => {
+        try {
+            const res = await axios.get(`${API_BASE_URL}/interests`);
+            console.log(res.data); // Debug to see if you're getting the expected data
+            console.log("🧪 Interests fetched:", res.data);
+            setInterests(res.data);
+        } catch (err) {
+            console.error("❌ Error fetching interests:", err);
+            toast.error("Failed to load interests");
+        }
+    };
+
+    fetchInterests();
+}, [API_BASE_URL]);
+const handleCreateCommunity = async () => {
+    const token = localStorage.getItem("token");
+
+    if (!communityName || !selectedInterest || !token) {
+        setError("Community name and interest are required.");
+        return;
+    }
+
+    try {
+        await axios.post(
+            `${API_BASE_URL}/communities/create`,
+            { name: communityName, interest: selectedInterest },
+            {
+                headers: { Authorization: `Bearer ${token}` },
+            }
+        );
+        setCommunityName("");
+        setSelectedInterest("");
+        setShowCreateForm(false);
+
+        // Refresh community list
+        const res = await axios.get(`${API_BASE_URL}/communities`);
+        setCommunities(res.data.communities);
+    } catch (err) {
+        console.error("Error creating community:", err);
+        setError("Failed to create community.");
+    }
+};
+
+<Button onClick={() => setShowCreateForm((prev) => !prev)}>
+    {showCreateForm ? "Cancel" : "➕ Create Community"}
+</Button>
+
+{showCreateForm && (
+    <div className="create-community-form">
+        <input
+            type="text"
+            placeholder="Community name"
+            value={communityName}
+            onChange={(e) => setCommunityName(e.target.value)}
+        />
+        <select
+            value={selectedInterest}
+            onChange={(e) => setSelectedInterest(e.target.value)}
+        >
+            <option value="">Select interest</option>
+            {interests.map((interest) => (
+                <option key={interest.id} value={interest.name}>
+                    {interest.name}
+                </option>
+            ))}
+        </select>
+        <Button onClick={handleCreateCommunity}>Create</Button>
+    </div>
+)};
     useEffect(() => {
         const newSocket = io(SOCKET_SERVER_URL);
         setSocket(newSocket);
@@ -162,6 +239,7 @@ const Chat = () => {
             setImages([]);
             setImagePreviews([]);
             setUploadProgress(0);
+            toast.success("✅ Post created successfully!");
         } catch (err) {
             console.error("Post error:", err);
             setError("Failed to post. Please try again.");
@@ -171,7 +249,7 @@ const Chat = () => {
     const handleDeletePost = async (postId) => {
         const token = localStorage.getItem("token");
         try {
-            await axios.delete(`${API_BASE_URL}/api/posts/${postId}`, {
+            await axios.delete(`${API_BASE_URL}/posts/${postId}`, {
                 headers: { Authorization: `Bearer ${token}` },
             });
             setPosts((prev) => prev.filter((p) => p.post_id !== postId));
@@ -184,7 +262,7 @@ const Chat = () => {
         const token = localStorage.getItem("token");
         try {
             const res = await axios.post(
-                `${API_BASE_URL}/api/posts/like/${postId}`,
+                `${API_BASE_URL}/posts/like/${postId}`,
                 {},
                 {
                     headers: { Authorization: `Bearer ${token}` },
@@ -212,7 +290,7 @@ const Chat = () => {
         const token = localStorage.getItem("token");
         try {
             const res = await axios.post(
-                `${API_BASE_URL}/api/comments/create`,
+                `${API_BASE_URL}/comments/create`,
                 { post_id: postId, comment: newComment },
                 {
                     headers: { Authorization: `Bearer ${token}` },
@@ -402,6 +480,33 @@ const Chat = () => {
             {/* 📢 Sidebar - Communities */}
             <div className="chat-sidebar-right">
                 <h3>Communities</h3>
+                <Button onClick={() => setShowCreateForm((prev) => !prev)}>
+    {showCreateForm ? "Cancel" : "➕ Create Community"}
+</Button>
+
+{showCreateForm && (
+    <div className="create-community-form">
+        <input
+            type="text"
+            placeholder="Community name"
+            value={communityName}
+            onChange={(e) => setCommunityName(e.target.value)}
+        />
+        <select
+            value={selectedInterest}
+            onChange={(e) => setSelectedInterest(e.target.value)}
+        >
+            <option value="">Select interest</option>
+            {interests.map((interest) => (
+                <option key={interest.id} value={interest.name}>
+                    {interest.name}
+                </option>
+            ))}
+        </select>
+        <Button onClick={handleCreateCommunity}>Create</Button>
+    </div>
+)}
+
                 <ul>
                     {communities.length === 0 ? (
                         <p>No communities available</p>
@@ -414,6 +519,7 @@ const Chat = () => {
                         ))
                     )}
                 </ul>
+                <ToastContainer position="top-right" autoClose={3000} />
             </div>
         </div>
     );
