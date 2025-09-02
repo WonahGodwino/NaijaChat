@@ -348,7 +348,7 @@ const handleCreateCommunity = async () => {
 
             {/* 📝 Center - Posts */}
             <div className="chat-center">
-                <h1>Scan Chat</h1>
+                <center><h1>Nai Chat</h1></center>
                 {error && <p className="error-message">{error}</p>}
 
                 <div className="post-box" onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}>
